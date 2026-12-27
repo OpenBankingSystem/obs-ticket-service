@@ -1,0 +1,81 @@
+spring:
+  kafka:
+    bootstrap-servers: ${OBS_AUDIT_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    properties:
+      ssl.protocol: TLSv1.3
+      ssl.enabled.protocols: TLSv1.3
+  application:
+    name: obs-ticket-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${TICKET_DB_URL}
+    username: ${TICKET_DB_USERNAME}
+    password: ${TICKET_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    schemas: ticket
+    default-schema: ticket
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+server:
+  port: ${TICKET_HTTP_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+ticket:
+  realtime:
+    enabled: ${TICKET_REALTIME_ENABLED:false}
+    target: ${TICKET_REALTIME_TARGET:}
+    tls:
+      certificate: ${TICKET_REALTIME_TLS_CERTIFICATE:}
+      private-key: ${TICKET_REALTIME_TLS_PRIVATE_KEY:}
+      ca: ${TICKET_REALTIME_TLS_CA:}
+  authentication:
+    mode: ${TICKET_AUTHENTICATION_MODE:jwt}
+  dependencies:
+    auth: ${TICKET_AUTH_ADDRESS:}
+    access: ${TICKET_ACCESS_ADDRESS:}
+    certificate: ${TICKET_DEPENDENCY_TLS_CERTIFICATE:}
+    private-key: ${TICKET_DEPENDENCY_TLS_PRIVATE_KEY:}
+    ca: ${TICKET_DEPENDENCY_TLS_CA:}
+  jwt:
+    issuer: ${TICKET_JWT_ISSUER:}
+    jwk-set-uri: ${TICKET_JWT_JWK_SET_URI:}
+    audience: ${TICKET_JWT_AUDIENCE:obs-ticket-api}
+    algorithm: ${TICKET_JWT_ALGORITHM:RS256}
+
+obs:
+  audit:
+    schema: ticket
+    relay-enabled: ${OBS_AUDIT_RELAY_ENABLED:true}
+    poll-interval-ms: ${OBS_AUDIT_POLL_INTERVAL_MS:1000}
+    batch-size: ${OBS_AUDIT_BATCH_SIZE:100}
+    publish-timeout-ms: ${OBS_AUDIT_PUBLISH_TIMEOUT_MS:10000}

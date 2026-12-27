@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package obs.realtime.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "ua.obs.realtime.api.v1";
+option java_multiple_files = true;
+
+// Internal mTLS ingress. The producer is derived from its authenticated workload certificate.
+// Events contain resource references only; domain services remain the source of their contents.
+service EventIngressService {
+  rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
+}
+
+enum RecipientRealm {
+  RECIPIENT_REALM_UNSPECIFIED = 0;
+  CLIENT = 1;
+  BANK = 2;
+}
+
+message Recipient {
+  RecipientRealm realm = 1;
+  string user_id = 2;
+  optional string profile_id = 3;
+}
+
+message PublishEventRequest {
+  string event_id = 1;
+  string event_type = 2;
+  string resource_type = 3;
+  string resource_ref = 4;
+  int64 resource_version = 5;
+  google.protobuf.Timestamp occurred_at = 6;
+  repeated Recipient recipients = 7;
+}
+
+message PublishEventResponse {
+  // False indicates an identical event_id retry that was already accepted.
+  bool accepted = 1;
+  int32 delivery_count = 2;
+}
