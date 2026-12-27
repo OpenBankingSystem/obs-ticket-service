@@ -133,6 +133,37 @@ public class TicketService {
         return result;
     }
 
+    /**
+     * Assigns a ticket of any group to an employee authorized by the backoffice, taking it from a colleague when asked.
+     * An employee without a manager record gets one in the group of the first ticket taken.
+     */
+    @Transactional
+    public TicketView claim(UUID ticketId, BankEmployee employee, boolean takeOver) {
+        Ticket ticket = locked(ticketId);
+        requireActive(ticket);
+        UUID previous = ticket.getAssignedManagerId();
+        if (employee.id().equals(previous)) return TicketView.from(ticket);
+        if (previous != null && !takeOver) {
+            throw TicketException.conflict("ALREADY_ASSIGNED", "Ticket is assigned to another employee");
+        }
+        String name = text(employee.name(), 255);
+        String email = text(employee.email(), 255);
+        if (managers.register(employee.id(), ticket.getAssignedGroupId(), name, email) > 0) {
+            audit.success(employee.id(), true, "TICKET_MANAGER_CREATED", "CREATE", "TICKET_MANAGER", employee.id(), null);
+        }
+        Manager manager = availableManager(employee.id());
+        checkCapacity(manager);
+        manager.setName(name);
+        manager.setEmail(email);
+        ticket.setAssignedManagerId(employee.id());
+        ticket.setAssignedAt(clock.instant());
+        ticket.setStatus(TicketStatus.ASSIGNED);
+        if (previous != null) ticket.setReassignCount(ticket.getReassignCount() + 1);
+        TicketView result = save(ticket, previous == null ? "ticket.assigned" : "ticket.reassigned", false);
+        audit.success(employee.id(), true, ticket.getClientId(), previous == null ? "TICKET_CLAIMED" : "TICKET_REASSIGNED", "UPDATE", "TICKET", ticket.getId(), ticket.getVersion());
+        return result;
+    }
+
     @Transactional
     public TicketView markRead(UUID ticketId, UUID managerId) {
         Ticket ticket = assignedTicket(ticketId, managerId);
@@ -223,11 +254,18 @@ public class TicketService {
 
     @Transactional
     public MessageView replyManager(UUID ticketId, UUID managerId, ReplyRequest request) {
+        return replyManager(ticketId, managerId, request, null);
+    }
+
+    @Transactional
+    public MessageView replyManager(UUID ticketId, UUID managerId, ReplyRequest request, String idempotencyKey) {
         Ticket ticket = assignedTicket(ticketId, managerId);
+        TicketMessage repeated = repeated(ticketId, managerId, idempotencyKey, request.content(), false);
+        if (repeated != null) return MessageView.from(repeated);
         requireActive(ticket);
         checkParent(ticketId, request.parentMessageId(), false);
         TicketMessage message = addMessage(ticket, request.parentMessageId(), managerId, AuthorType.MANAGER,
-                text(request.content(), 5000), false);
+                text(request.content(), 5000), false, ticket.getClientId(), idempotencyKey);
         read(ticket);
         save(ticket, "ticket.message.created", false);
         return MessageView.from(message);
@@ -235,9 +273,16 @@ public class TicketService {
 
     @Transactional
     public MessageView note(UUID ticketId, UUID managerId, String content) {
+        return note(ticketId, managerId, content, null);
+    }
+
+    @Transactional
+    public MessageView note(UUID ticketId, UUID managerId, String content, String idempotencyKey) {
         Ticket ticket = assignedTicket(ticketId, managerId);
+        TicketMessage repeated = repeated(ticketId, managerId, idempotencyKey, content, true);
+        if (repeated != null) return MessageView.from(repeated);
         requireActive(ticket);
-        TicketMessage message = addMessage(ticket, null, managerId, AuthorType.MANAGER, text(content, 5000), true);
+        TicketMessage message = addMessage(ticket, null, managerId, AuthorType.MANAGER, text(content, 5000), true, ticket.getClientId(), idempotencyKey);
         save(ticket, "ticket.note.created", true);
         return MessageView.from(message);
     }
@@ -266,8 +311,10 @@ public class TicketService {
         return ticket;
     }
 
+    /** Assignment is enough: the backoffice may assign a ticket to an employee of another group. */
     Ticket assignedTicket(UUID ticketId, UUID managerId) {
-        Ticket ticket = managerTicket(ticketId, managerId, true);
+        activeManager(managerId);
+        Ticket ticket = locked(ticketId);
         if (!managerId.equals(ticket.getAssignedManagerId())) throw TicketException.forbidden();
         return ticket;
     }
@@ -275,6 +322,17 @@ public class TicketService {
     TicketMessage visibleMessage(UUID ticketId, UUID messageId, boolean manager) {
         TicketMessage message = messages.findByIdAndTicketId(messageId, ticketId).orElseThrow(TicketException::notFound);
         if (!manager && message.isInternalNote()) throw TicketException.notFound();
+        return message;
+    }
+
+    /** The message an earlier attempt of the same request created; the caller holds the ticket lock. */
+    private TicketMessage repeated(UUID ticketId, UUID authorId, String key, String content, boolean internal) {
+        if (key == null) return null;
+        TicketMessage message = messages.findByAuthorIdAndIdempotencyKey(authorId, key).orElse(null);
+        if (message != null && (!message.getTicketId().equals(ticketId) || message.isInternalNote() != internal
+                || !message.getContent().equals(text(content, 5000)))) {
+            throw TicketException.conflict("IDEMPOTENCY_KEY_REUSED", "The key belongs to another message");
+        }
         return message;
     }
 
@@ -333,7 +391,12 @@ public class TicketService {
     }
 
     private TicketMessage addMessage(Ticket ticket, UUID parentId, UUID authorId, AuthorType authorType, String content, boolean internal, UUID clientId) {
+        return addMessage(ticket, parentId, authorId, authorType, content, internal, clientId, null);
+    }
+
+    private TicketMessage addMessage(Ticket ticket, UUID parentId, UUID authorId, AuthorType authorType, String content, boolean internal, UUID clientId, String idempotencyKey) {
         TicketMessage message = new TicketMessage();
+        message.setIdempotencyKey(idempotencyKey);
         message.setTicketId(ticket.getId());
         message.setParentMessageId(parentId);
         message.setAuthorId(authorId);
@@ -351,11 +414,11 @@ public class TicketService {
         return text.trim();
     }
 
-    private static Specification<Ticket> equal(String field, Object value) {
+    static Specification<Ticket> equal(String field, Object value) {
         return (root, query, cb) -> cb.equal(root.get(field), value);
     }
 
-    private static Specification<Ticket> filtered(Specification<Ticket> spec, TicketStatus status, String query) {
+    static Specification<Ticket> filtered(Specification<Ticket> spec, TicketStatus status, String query) {
         if (status != null) spec = spec.and(equal("status", status));
         if (query != null && !query.isBlank()) {
             if (query.length() > 255) throw TicketException.invalid("Search text exceeds 255 characters");

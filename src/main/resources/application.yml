@@ -9,6 +9,30 @@ spring:
   threads:
     virtual:
       enabled: true
+  grpc:
+    server:
+      # Serves only the backoffice contract.
+      enabled: ${TICKET_GRPC_ENABLED:false}
+      port: ${TICKET_GRPC_PORT:9090}
+      # A 10 MiB attachment with its request fields.
+      max-inbound-message-size: 11MB
+      reflection:
+        enabled: false
+      ssl:
+        enabled: true
+        bundle: ticket-server
+        client-auth: REQUIRE
+  ssl:
+    bundle:
+      pem:
+        ticket-server:
+          options:
+            enabled-protocols: TLSv1.3
+          keystore:
+            certificate: ${TICKET_TLS_CERTIFICATE:}
+            private-key: ${TICKET_TLS_PRIVATE_KEY:}
+          truststore:
+            certificate: ${TICKET_TLS_CA:}
   datasource:
     url: ${TICKET_DB_URL}
     username: ${TICKET_DB_USERNAME}
@@ -51,6 +75,8 @@ management:
         readiness:
           include: readinessState,db
 ticket:
+  # SPIFFE URIs of the workloads that may act for authenticated bank employees.
+  backoffice-callers: ${TICKET_BACKOFFICE_CALLERS:}
   realtime:
     enabled: ${TICKET_REALTIME_ENABLED:false}
     target: ${TICKET_REALTIME_TARGET:}

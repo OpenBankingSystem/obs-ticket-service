@@ -1,0 +1,161 @@
+syntax = "proto3";
+package obs.ticket.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "ua.obs.ticket.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "TicketBackofficeProtocol";
+
+// Correspondence with customers for bank employees. Only a separately allowlisted mTLS
+// Backoffice workload may call these methods. It must authenticate and MFA-authorize the
+// employee before asserting Employee; this is attribution, never a replacement for mTLS.
+// Backoffice permissions cover tickets of every support group.
+service TicketBackofficeService {
+  rpc ListTickets(ListTicketsRequest) returns (ListTicketsResponse);
+  rpc ReadThread(ReadThreadRequest) returns (TicketThread);
+  // Assigns the ticket to the employee. Repeating it for the same employee changes nothing.
+  rpc ClaimTicket(ClaimTicketRequest) returns (Ticket);
+  // Only the assigned employee may write, finish the ticket or attach files.
+  rpc AddMessage(AddMessageRequest) returns (TicketMessage);
+  rpc FinishTicket(FinishTicketRequest) returns (Ticket);
+  rpc UploadAttachment(UploadAttachmentRequest) returns (TicketAttachment);
+  rpc DownloadAttachment(DownloadAttachmentRequest) returns (AttachmentFile);
+}
+
+message Employee {
+  string employee_id = 1;
+  string name = 2;
+  string email = 3;
+}
+
+enum TicketState {
+  TICKET_STATE_UNSPECIFIED = 0;
+  TICKET_STATE_NEW = 1;
+  TICKET_STATE_ASSIGNED = 2;
+  TICKET_STATE_IN_PROGRESS = 3;
+  TICKET_STATE_RESOLVED = 4;
+  TICKET_STATE_CLOSED = 5;
+  TICKET_STATE_REJECTED = 6;
+}
+
+enum TicketQueue {
+  TICKET_QUEUE_UNSPECIFIED = 0;
+  TICKET_QUEUE_ALL = 1;
+  // New tickets nobody works on yet, oldest first.
+  TICKET_QUEUE_UNASSIGNED = 2;
+  TICKET_QUEUE_MINE = 3;
+}
+
+message ListTicketsRequest {
+  Employee employee = 1;
+  TicketQueue queue = 2;
+  optional TicketState state = 3;
+  // Searches titles and messages visible to the customer, up to 255 characters.
+  optional string query = 4;
+  optional string client_id = 5;
+  // From 0; size must be 1..100.
+  int32 page = 6;
+  int32 size = 7;
+}
+message ListTicketsResponse {
+  repeated Ticket tickets = 1;
+  int64 total = 2;
+}
+
+message Ticket {
+  string ticket_id = 1;
+  // Company that owns the correspondence. Absent for tickets from before company ownership.
+  optional string client_id = 2;
+  // Customer who created the ticket.
+  string user_id = 3;
+  TicketState state = 4;
+  // Codes match the customer API of the ticket service.
+  string type = 5;
+  string priority = 6;
+  string topic = 7;
+  string topic_name = 8;
+  string title = 9;
+  string group_name = 10;
+  optional string assigned_employee_id = 11;
+  optional string assigned_employee_name = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  // The last message visible to the customer was written by the customer and the ticket is active.
+  bool awaiting_reply = 15;
+  optional int32 satisfaction_rating = 16;
+  optional string customer_feedback = 17;
+  int64 version = 18;
+}
+
+message ReadThreadRequest {
+  Employee employee = 1;
+  string ticket_id = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+message TicketThread {
+  Ticket ticket = 1;
+  // Oldest first.
+  repeated TicketMessage messages = 2;
+  int64 total_messages = 3;
+}
+message TicketMessage {
+  string message_id = 1;
+  bool from_customer = 2;
+  string author_id = 3;
+  // Set for employees only; customer names belong to the profile service.
+  optional string author_name = 4;
+  string content = 5;
+  // Never shown to the customer.
+  bool internal_note = 6;
+  google.protobuf.Timestamp created_at = 7;
+  repeated TicketAttachment attachments = 8;
+}
+message TicketAttachment {
+  string attachment_id = 1;
+  string file_name = 2;
+  int64 size_bytes = 3;
+}
+
+message ClaimTicketRequest {
+  Employee employee = 1;
+  string ticket_id = 2;
+  // Take the ticket from the colleague it is assigned to.
+  bool take_over = 3;
+}
+message AddMessageRequest {
+  Employee employee = 1;
+  string ticket_id = 2;
+  // 1..5000 characters.
+  string content = 3;
+  bool internal_note = 4;
+  // Repeating a request with the same key returns the message created first.
+  string idempotency_key = 5;
+}
+message FinishTicketRequest {
+  Employee employee = 1;
+  string ticket_id = 2;
+  // Resolved when false.
+  bool rejected = 3;
+  // Added to the conversation for the customer, 1..5000 characters.
+  string comment = 4;
+}
+message UploadAttachmentRequest {
+  Employee employee = 1;
+  string ticket_id = 2;
+  string message_id = 3;
+  string file_name = 4;
+  // Up to 10 MiB.
+  bytes content = 5;
+  string idempotency_key = 6;
+}
+message DownloadAttachmentRequest {
+  Employee employee = 1;
+  string ticket_id = 2;
+  string attachment_id = 3;
+}
+message AttachmentFile {
+  string file_name = 1;
+  bytes content = 2;
+}

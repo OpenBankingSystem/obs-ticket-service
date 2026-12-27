@@ -32,13 +32,24 @@ public class AttachmentService {
     @Transactional
     public AttachmentView uploadClient(UUID ticketId, UUID messageId, ClientCaller caller, MultipartFile file) {
         Ticket ticket = tickets.clientTicket(ticketId, caller, true);
-        return upload(ticket, tickets.visibleMessage(ticketId, messageId, false), caller.userId(), false, caller.companyId(), file);
+        return upload(ticket, tickets.visibleMessage(ticketId, messageId, false), caller.userId(), false, caller.companyId(), file, null);
     }
 
     @Transactional
     public AttachmentView uploadManager(UUID ticketId, UUID messageId, UUID managerId, MultipartFile file) {
+        return uploadManager(ticketId, messageId, managerId, file, null);
+    }
+
+    @Transactional
+    public AttachmentView uploadManager(UUID ticketId, UUID messageId, UUID managerId, MultipartFile file, String idempotencyKey) {
         Ticket ticket = tickets.assignedTicket(ticketId, managerId);
-        return upload(ticket, tickets.visibleMessage(ticketId, messageId, true), managerId, true, ticket.getClientId(), file);
+        TicketMessage message = tickets.visibleMessage(ticketId, messageId, true);
+        if (idempotencyKey != null) {
+            // The ticket lock orders a repeated request after the first one.
+            var repeated = attachments.findByMessageIdAndIdempotencyKey(messageId, idempotencyKey);
+            if (repeated.isPresent()) return AttachmentView.from(repeated.get());
+        }
+        return upload(ticket, message, managerId, true, ticket.getClientId(), file, idempotencyKey);
     }
 
     public List<AttachmentView> listClient(UUID ticketId, UUID messageId, ClientCaller caller) {
@@ -66,7 +77,7 @@ public class AttachmentService {
         return download(attachment);
     }
 
-    private AttachmentView upload(Ticket ticket, TicketMessage message, UUID actor, boolean employee, UUID clientId, MultipartFile file) {
+    private AttachmentView upload(Ticket ticket, TicketMessage message, UUID actor, boolean employee, UUID clientId, MultipartFile file, String idempotencyKey) {
         TicketService.requireActive(ticket);
         if (!message.getAuthorId().equals(actor)) throw TicketException.forbidden();
         if (file == null || file.isEmpty() || file.getSize() > MAX_SIZE) throw TicketException.invalid("Attachment must contain 1 to 10485760 bytes");
@@ -84,6 +95,7 @@ public class AttachmentService {
         attachment.setTicketId(ticket.getId());
         attachment.setMessageId(message.getId());
         attachment.setUploaderId(actor);
+        attachment.setIdempotencyKey(idempotencyKey);
         String name = file.getOriginalFilename() == null ? "attachment" : file.getOriginalFilename();
         name = name.replaceAll("[\\p{Cntrl}\\\\/<>:\"|?*]", "_").trim();
         if (name.isBlank()) name = "attachment";

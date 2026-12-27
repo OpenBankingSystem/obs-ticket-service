@@ -24,14 +24,14 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.bouncycastle.util.io.pem.PemObject;
 import org.bouncycastle.util.io.pem.PemWriter;
 
-final class RealtimeTestCertificates {
-    final Path ca;
-    final Path serverCertificate;
-    final Path serverKey;
-    final Path clientCertificate;
-    final Path clientKey;
+public final class RealtimeTestCertificates {
+    public final Path ca;
+    public final Path serverCertificate;
+    public final Path serverKey;
+    public final Path clientCertificate;
+    public final Path clientKey;
 
-    RealtimeTestCertificates(Path directory) throws Exception {
+    public RealtimeTestCertificates(Path directory) throws Exception {
         KeyPair root = keyPair();
         X509Certificate rootCertificate = certificate("Root", root, root, null, true, false);
         KeyPair server = keyPair();

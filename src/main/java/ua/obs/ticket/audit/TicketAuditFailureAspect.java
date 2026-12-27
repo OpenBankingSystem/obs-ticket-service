@@ -10,6 +10,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import ua.obs.ticket.domain.TicketException;
+import ua.obs.ticket.application.BankEmployee;
 import ua.obs.ticket.application.ClientCaller;
 
 /** Outside the transaction advisor: failed calls are recorded after business rollback. */
@@ -32,7 +33,7 @@ public class TicketAuditFailureAspect {
             default -> null;
         };
         UUID actor = client != null ? client.userId() : switch (method) {
-            case "claim", "markRead", "reassign", "resolve", "reject", "replyManager", "note" -> (UUID) args[1];
+            case "claim", "markRead", "reassign", "resolve", "reject", "replyManager", "note" -> args[1] instanceof BankEmployee employee ? employee.id() : (UUID) args[1];
             case "uploadManager" -> (UUID) args[2];
             default -> null;
         };

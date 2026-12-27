@@ -54,6 +54,23 @@ Java 25, Spring Boot 4.0.8, Spring Data JPA, PostgreSQL 18, Flyway, OAuth2 Resou
 
 Це контракт автентифікації нового сервісу. Поточний сусідній `obs-auth-service` видає непрозорі `sub`, використовує `ResolveAccessContext` і не видає ticket-scopes; його токени не сумісні без окремого адаптера або зміни контракту видачі токенів. Банківський Auth також потрібно підключити до описаного контракту. У цьому перенесенні інші репозиторії не змінюються. Поточна модель тікета належить конкретній людині; корпоративна видимість за профілем/членством потребує окремого узгодженого контракту доступу.
 
+## Бекофіс
+
+Працівники працюють зі зверненнями через `obs-backoffice-service`, який викликає gRPC `obs.ticket.v1.TicketBackofficeService` ([контракт](src/main/proto/obs/ticket/v1/ticket_backoffice.proto)). Бекофіс перевіряє сесію, MFA і права працівника; Ticket довіряє лише workload із `TICKET_BACKOFFICE_CALLERS` за mTLS.
+
+- Працівник бачить звернення всіх груп і може взяти будь-яке нове. Під час першого призначення він отримує запис менеджера у групі цього звернення; ліміт, відпустка й вимкнення з `/ticket-admin/managers` діють і тут.
+- Відповідає, додає нотатки й файли та завершує звернення лише призначений працівник. `take_over` передає звернення від колеги; право на це перевіряє бекофіс.
+- `idempotency_key` зберігає одне повідомлення й один файл на запит, навіть якщо відповідь загубилася.
+
+```bash
+export TICKET_GRPC_ENABLED=true            # типово false
+export TICKET_GRPC_PORT=9090
+export TICKET_BACKOFFICE_CALLERS='spiffe://obs.local/backoffice-service'
+export TICKET_TLS_CERTIFICATE='/run/secrets/ticket.crt'
+export TICKET_TLS_PRIVATE_KEY='/run/secrets/ticket.key'
+export TICKET_TLS_CA='/run/secrets/workload-ca.crt'
+```
+
 ## Перевірка й запуск
 
 Для запуску потрібен SunJSSE з `X25519MLKEM768` (перевірено на Temurin 25.0.5.1). [Спільна політика TLS 1.3](../obs-tls/README.md) забороняє класичний обмін ключами. Перед прямим викликом Maven виконайте `mvn -f ../obs-tls/pom.xml install`.

@@ -49,6 +49,9 @@ public class TicketAttachment {
     @Column(nullable = false, columnDefinition = "bytea")
     private byte[] content;
 
+    @Column(name = "idempotency_key", length = 100, updatable = false)
+    private String idempotencyKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 }
