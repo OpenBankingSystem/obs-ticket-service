@@ -340,7 +340,7 @@ public class TicketService {
         if (parentId != null) visibleMessage(ticketId, parentId, internal);
     }
 
-    private Ticket locked(UUID ticketId) { return tickets.lockById(ticketId).orElseThrow(TicketException::notFound); }
+    Ticket locked(UUID ticketId) { return tickets.lockById(ticketId).orElseThrow(TicketException::notFound); }
 
     private Manager activeManager(UUID managerId) {
         Manager manager = managers.findById(managerId).filter(Manager::isActive).orElseThrow(TicketException::forbidden);

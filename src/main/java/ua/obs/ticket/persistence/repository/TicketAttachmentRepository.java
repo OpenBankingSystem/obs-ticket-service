@@ -17,7 +17,7 @@ public interface TicketAttachmentRepository extends JpaRepository<TicketAttachme
     @Query("""
             select a.id as id, a.ticketId as ticketId, a.messageId as messageId,
                    a.uploaderId as uploaderId, a.fileName as fileName, a.contentType as contentType,
-                   a.sizeBytes as sizeBytes, a.createdAt as createdAt
+                   a.sizeBytes as sizeBytes, a.createdAt as createdAt, a.scanState as scanState
               from TicketAttachment a where a.messageId = :messageId order by a.createdAt, a.id
             """)
     List<AttachmentMetadata> findMetadataByMessageId(UUID messageId);
@@ -25,7 +25,7 @@ public interface TicketAttachmentRepository extends JpaRepository<TicketAttachme
     @Query("""
             select a.id as id, a.ticketId as ticketId, a.messageId as messageId,
                    a.uploaderId as uploaderId, a.fileName as fileName, a.contentType as contentType,
-                   a.sizeBytes as sizeBytes, a.createdAt as createdAt
+                   a.sizeBytes as sizeBytes, a.createdAt as createdAt, a.scanState as scanState
               from TicketAttachment a where a.messageId in :messageIds order by a.createdAt, a.id
             """)
     List<AttachmentMetadata> findMetadataByMessageIds(Collection<UUID> messageIds);

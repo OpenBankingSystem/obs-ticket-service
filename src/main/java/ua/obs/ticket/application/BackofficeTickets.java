@@ -31,15 +31,17 @@ public class BackofficeTickets {
     private final TicketRepository tickets;
     private final TicketMessageRepository messages;
     private final TicketAttachmentRepository attachments;
+    private final AttachmentScanning scanning;
     private final TicketTopicRepository topics;
     private final TicketGroupRepository groups;
     private final ManagerRepository managers;
 
-    public BackofficeTickets(TicketRepository tickets, TicketMessageRepository messages, TicketAttachmentRepository attachments,
+    public BackofficeTickets(TicketRepository tickets, TicketMessageRepository messages, TicketAttachmentRepository attachments, AttachmentScanning scanning,
                              TicketTopicRepository topics, TicketGroupRepository groups, ManagerRepository managers) {
         this.tickets = tickets;
         this.messages = messages;
         this.attachments = attachments;
+        this.scanning = scanning;
         this.topics = topics;
         this.groups = groups;
         this.managers = managers;
@@ -76,6 +78,7 @@ public class BackofficeTickets {
 
     public AttachmentDownload download(UUID ticketId, UUID attachmentId) {
         TicketAttachment file = attachments.findByIdAndTicketId(attachmentId, ticketId).orElseThrow(TicketException::notFound);
+        scanning.requireAvailable(file.getScanState());
         return new AttachmentDownload(file.getFileName(), file.getContentType(), file.getContent());
     }
 
@@ -95,7 +98,7 @@ public class BackofficeTickets {
         if (found.isEmpty()) return List.of();
         Map<UUID, String> names = names(found.stream().filter(message -> message.getAuthorType() == AuthorType.MANAGER).map(TicketMessage::getAuthorId).toList());
         Map<UUID, List<AttachmentView>> files = attachments.findMetadataByMessageIds(found.stream().map(TicketMessage::getId).toList()).stream()
-                .map(AttachmentView::from).collect(Collectors.groupingBy(AttachmentView::messageId));
+                .map(file -> AttachmentView.from(file, scanning)).collect(Collectors.groupingBy(AttachmentView::messageId));
         return found.stream().map(message -> new Entry(message,
                 message.getAuthorType() == AuthorType.MANAGER ? names.get(message.getAuthorId()) : null,
                 files.getOrDefault(message.getId(), List.of()))).toList();

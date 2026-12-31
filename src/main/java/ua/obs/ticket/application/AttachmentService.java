@@ -21,12 +21,14 @@ public class AttachmentService {
     private final TicketAttachmentRepository attachments;
     private final Clock clock;
     private final TicketAudit audit;
+    private final AttachmentScanning scanning;
 
-    public AttachmentService(TicketService tickets, TicketAttachmentRepository attachments, Clock clock, TicketAudit audit) {
+    public AttachmentService(TicketService tickets, TicketAttachmentRepository attachments, Clock clock, TicketAudit audit, AttachmentScanning scanning) {
         this.tickets = tickets;
         this.attachments = attachments;
         this.clock = clock;
         this.audit = audit;
+        this.scanning = scanning;
     }
 
     @Transactional
@@ -47,7 +49,7 @@ public class AttachmentService {
         if (idempotencyKey != null) {
             // The ticket lock orders a repeated request after the first one.
             var repeated = attachments.findByMessageIdAndIdempotencyKey(messageId, idempotencyKey);
-            if (repeated.isPresent()) return AttachmentView.from(repeated.get());
+            if (repeated.isPresent()) return AttachmentView.from(repeated.get(), scanning);
         }
         return upload(ticket, message, managerId, true, ticket.getClientId(), file, idempotencyKey);
     }
@@ -55,13 +57,13 @@ public class AttachmentService {
     public List<AttachmentView> listClient(UUID ticketId, UUID messageId, ClientCaller caller) {
         tickets.clientTicket(ticketId, caller, false);
         tickets.visibleMessage(ticketId, messageId, false);
-        return attachments.findMetadataByMessageId(messageId).stream().map(AttachmentView::from).toList();
+        return attachments.findMetadataByMessageId(messageId).stream().map(file -> AttachmentView.from(file, scanning)).toList();
     }
 
     public List<AttachmentView> listManager(UUID ticketId, UUID messageId, UUID managerId) {
         tickets.managerTicket(ticketId, managerId, false);
         tickets.visibleMessage(ticketId, messageId, true);
-        return attachments.findMetadataByMessageId(messageId).stream().map(AttachmentView::from).toList();
+        return attachments.findMetadataByMessageId(messageId).stream().map(file -> AttachmentView.from(file, scanning)).toList();
     }
 
     public AttachmentDownload downloadClient(UUID ticketId, UUID attachmentId, ClientCaller caller) {
@@ -108,10 +110,11 @@ public class AttachmentService {
         attachments.saveAndFlush(attachment);
         tickets.save(ticket, "ticket.attachment.created", message.isInternalNote());
         audit.success(actor, employee, clientId, "TICKET_ATTACHMENT_CREATED", "CREATE", "TICKET_ATTACHMENT", attachment.getId(), null);
-        return AttachmentView.from(attachment);
+        return AttachmentView.from(attachment, scanning);
     }
 
-    private static AttachmentDownload download(TicketAttachment attachment) {
+    private AttachmentDownload download(TicketAttachment attachment) {
+        scanning.requireAvailable(attachment.getScanState());
         return new AttachmentDownload(attachment.getFileName(), attachment.getContentType(), attachment.getContent());
     }
 }

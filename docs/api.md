@@ -121,4 +121,4 @@ Content-Type: application/json
 
 ## Файли
 
-Upload — `multipart/form-data`, поле `file`, шлях `/{ticketId}/messages/{messageId}/attachments`. Файл можна додати тільки до свого повідомлення в активному тікеті своєї компанії. Download — `/{ticketId}/attachments/{attachmentId}`. Ті ж шляхи є в клієнтському й банківському каналах із відповідними перевірками доступу. Клієнт не може завантажити файл внутрішньої нотатки навіть за відомим UUID.
+Upload — `multipart/form-data`, поле `file`, шлях `/{ticketId}/messages/{messageId}/attachments`. Файл можна додати тільки до свого повідомлення в активному тікеті своєї компанії. Download — `/{ticketId}/attachments/{attachmentId}`. Ті ж шляхи є в клієнтському й банківському каналах із відповідними перевірками доступу. Клієнт не може завантажити файл внутрішньої нотатки навіть за відомим UUID. Поле `status` вкладення: `AVAILABLE`, `CHECKING` (триває антивірусна перевірка, download — 409 `ATTACHMENT_BEING_CHECKED`), `BLOCKED` (409 `ATTACHMENT_BLOCKED`).

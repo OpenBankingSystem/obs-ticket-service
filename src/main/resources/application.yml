@@ -1,9 +1,16 @@
+# Workload certificate for Kafka. KafkaTransportPolicy in obs-tls refuses a plaintext broker outside dev, test and local.
+kafka:
+  identity:
+    certificate: ${TICKET_TLS_CERTIFICATE:}
+    private-key: ${TICKET_TLS_PRIVATE_KEY:}
+    ca: ${TICKET_TLS_CA:}
 spring:
   kafka:
     bootstrap-servers: ${OBS_AUDIT_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
     properties:
       ssl.protocol: TLSv1.3
       ssl.enabled.protocols: TLSv1.3
+      security.protocol: ${TICKET_KAFKA_SECURITY_PROTOCOL:${kafka.transport.default-protocol}}
   application:
     name: obs-ticket-service
   threads:
@@ -77,6 +84,10 @@ management:
 ticket:
   # SPIFFE URIs of the workloads that may act for authenticated bank employees.
   backoffice-callers: ${TICKET_BACKOFFICE_CALLERS:}
+  # ClamAV beside the service, host:port on the loopback address. Required outside dev, test and local.
+  scanner:
+    address: ${TICKET_SCANNER_ADDRESS:}
+    timeout: ${TICKET_SCANNER_TIMEOUT:30s}
   realtime:
     enabled: ${TICKET_REALTIME_ENABLED:false}
     target: ${TICKET_REALTIME_TARGET:}

@@ -2,7 +2,7 @@
 
 Спілкування клієнта з менеджером банку через тікети. Перенесено прикладну логіку з `communication-service`: тема звернення визначає групу менеджерів, тікет потрапляє в її чергу, менеджер бере його в роботу й веде переписку з клієнтом. Групи, теми та спеціальні правила маршрутизації налаштовуються через API.
 
-Java 25, Spring Boot 4.0.8, Spring Data JPA, PostgreSQL 18, Flyway, OAuth2 Resource Server. Один виконуваний JAR; власна схема `ticket`, без доступу до таблиць інших сервісів. UUIDv7 створює PostgreSQL. Технічний час — UTC.
+Java 25, Spring Boot 4.0.11, Spring Data JPA, PostgreSQL 18, Flyway, OAuth2 Resource Server. Один виконуваний JAR; власна схема `ticket`, без доступу до таблиць інших сервісів. UUIDv7 створює PostgreSQL. Технічний час — UTC.
 
 ## Правила тікетів
 
@@ -13,6 +13,8 @@ Java 25, Spring Boot 4.0.8, Spring Data JPA, PostgreSQL 18, Flyway, OAuth2 Resou
 - Ліміти активних тікетів групи та менеджера перевіряються під блокуванням рядка. Два менеджери не можуть одночасно взяти один тікет.
 - Звернення належать компанії клієнта: людина з `MESSAGES_READ` бачить усе листування своєї компанії, з `MESSAGES_SEND` — створює, відповідає, додає файли й закриває звернення з оцінкою 1–5. Автор зберігається в `userId`. Тікети без компанії, створені до 2026-10-12, бачить лише їхній автор. Внутрішні нотатки, їхні вкладення та посилання на них для клієнта недоступні.
 - Вкладення до свого повідомлення: до 10 файлів, кожен до 10 MiB. Байти й метадані зберігаються атомарно у БД; список вкладень читає лише метадані. Завантаження файла оновлює час і версію тікета. Файли видаються як `attachment`, `application/octet-stream`, `nosniff`, `no-store`.
+- Кожен файл спершу перевіряє ClamAV. Поки перевірка триває (`status: CHECKING`) або знайдено вірус (`BLOCKED`), файл не віддається нікому: 409 `ATTACHMENT_BEING_CHECKED` чи `ATTACHMENT_BLOCKED`. Коли антивірус недоступний, файли чекають. Після оновлення так само перевіряються всі раніше завантажені файли, тож до завершення перевірки вони недоступні. Знахідка потрапляє в аудит як `TICKET_ATTACHMENT_BLOCKED`.
+- `TICKET_SCANNER_ADDRESS` (`127.0.0.1:3310`) обов'язкова поза профілями `dev`, `test`, `local`. Протокол clamd не шифрується, тому дозволена лише loopback-адреса: запускайте clamd поруч із сервісом (sidecar) і оновлюйте бази `freshclam`. `StreamMaxLength` і `MaxFileSize` мають бути не менші за 10 МБ. Без адреси в `dev` файли віддаються без перевірки. `TICKET_SCANNER_TIMEOUT` — `30s`.
 
 Стани: `NEW → ASSIGNED → IN_PROGRESS → RESOLVED`; призначений менеджер може відхилити активний тікет у `REJECTED`. Клієнт із `MESSAGES_SEND` може закрити тікет своєї компанії у `CLOSED`, у тому числі скасувати активне звернення. `RESOLVED`, `REJECTED` і `CLOSED` не приймають нові повідомлення чи обробку; із `RESOLVED`/`REJECTED` клієнт ще може перейти в `CLOSED`. Коментар вирішення або відхилення додається до публічної переписки. Перше прочитання або відповідь менеджера фіксує час реакції; повторне прочитання його зберігає.
 
@@ -90,7 +92,7 @@ export TICKET_DB_URL='jdbc:postgresql://localhost:5437/obs_ticket'
 export TICKET_DB_USERNAME='obs_ticket'
 export TICKET_JWT_ISSUER='https://your-auth.example'
 export TICKET_JWT_JWK_SET_URI='https://your-auth.example/.well-known/jwks.json'
-java -jar target/obs-ticket-service-0.1.0-SNAPSHOT.jar
+SPRING_PROFILES_ACTIVE=dev java -jar target/obs-ticket-service-0.1.0-SNAPSHOT.jar
 ```
 
 `TICKET_JWT_AUDIENCE` типово `obs-ticket-api`, `TICKET_JWT_ALGORITHM` типово `RS256`; HTTP-порт `TICKET_HTTP_PORT` типово `8080`. Health: `/actuator/health/liveness`, `/actuator/health/readiness`; readiness перевіряє БД. Dockerfile збирає JAR та запускає процес від непривілейованого користувача. У production runtime має отримати лише необхідні права до власної схеми, а міграції можна виконувати окремою роллю.

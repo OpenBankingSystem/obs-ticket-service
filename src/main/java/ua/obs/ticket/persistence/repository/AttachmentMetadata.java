@@ -2,6 +2,7 @@ package ua.obs.ticket.persistence.repository;
 
 import java.time.Instant;
 import java.util.UUID;
+import ua.obs.ticket.domain.ScanState;
 
 public interface AttachmentMetadata {
     UUID getId();
@@ -12,4 +13,5 @@ public interface AttachmentMetadata {
     String getContentType();
     long getSizeBytes();
     Instant getCreatedAt();
+    ScanState getScanState();
 }

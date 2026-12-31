@@ -112,10 +112,20 @@ message TicketMessage {
   google.protobuf.Timestamp created_at = 7;
   repeated TicketAttachment attachments = 8;
 }
+enum AttachmentStatus {
+  // Services from before scanning; the file can be downloaded.
+  ATTACHMENT_STATUS_UNSPECIFIED = 0;
+  ATTACHMENT_STATUS_AVAILABLE = 1;
+  // Waits for the antivirus; a download answers FAILED_PRECONDITION ATTACHMENT_BEING_CHECKED.
+  ATTACHMENT_STATUS_CHECKING = 2;
+  // Malware was found; a download answers FAILED_PRECONDITION ATTACHMENT_BLOCKED.
+  ATTACHMENT_STATUS_BLOCKED = 3;
+}
 message TicketAttachment {
   string attachment_id = 1;
   string file_name = 2;
   int64 size_bytes = 3;
+  AttachmentStatus status = 4;
 }
 
 message ClaimTicketRequest {

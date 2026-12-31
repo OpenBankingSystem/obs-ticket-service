@@ -2,6 +2,8 @@ package ua.obs.ticket.persistence.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -12,6 +14,7 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
+import ua.obs.ticket.domain.ScanState;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -51,6 +54,11 @@ public class TicketAttachment {
 
     @Column(name = "idempotency_key", length = 100, updatable = false)
     private String idempotencyKey;
+
+    /** Changed only by the scanning job, which updates the row directly. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scan_state", nullable = false, updatable = false, length = 16)
+    private ScanState scanState = ScanState.PENDING;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

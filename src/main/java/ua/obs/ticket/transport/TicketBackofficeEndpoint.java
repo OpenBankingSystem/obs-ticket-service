@@ -192,7 +192,8 @@ public class TicketBackofficeEndpoint extends TicketBackofficeServiceGrpc.Ticket
     }
 
     private static TicketAttachment attachment(AttachmentView file) {
-        return TicketAttachment.newBuilder().setAttachmentId(file.id().toString()).setFileName(file.fileName()).setSizeBytes(file.sizeBytes()).build();
+        return TicketAttachment.newBuilder().setAttachmentId(file.id().toString()).setFileName(file.fileName()).setSizeBytes(file.sizeBytes())
+                .setStatus(AttachmentStatus.valueOf("ATTACHMENT_STATUS_" + file.status())).build();
     }
 
     private static Timestamp time(Instant value) {
